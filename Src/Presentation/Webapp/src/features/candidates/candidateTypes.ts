@@ -180,6 +180,8 @@ export interface Application {
   notJoiningReasons: NotJoiningReason[]
   /** Hidden (null) for vendors. */
   notJoiningNotes: string | null
+  /** When the candidate's profile was created (ISO timestamp); the pipeline's date filter uses it. */
+  candidateCreatedAt: string
 }
 
 export interface CandidateSummary {
@@ -204,7 +206,7 @@ export interface Candidate {
   currentRole: string
   currentCompany: string
   level: CandidateLevel
-  dateOfBirth: string
+  dateOfBirth: string | null
   phone: string
   personalEmail: string
   companyEmail: string | null
@@ -226,7 +228,7 @@ export interface CandidateWriteRequest {
   currentRole: string
   currentCompany: string
   level: CandidateLevel
-  dateOfBirth: string
+  dateOfBirth: string | null
   phone: string
   personalEmail: string
   companyEmail: string | null

@@ -16,7 +16,7 @@ public static class CandidateExportWorkbook
 
     private static readonly (string Header, double Width)[] Columns =
     [
-        ("Candidate", 24), ("Stage", 20), ("Current role", 26), ("Current company", 22), ("Level", 12),
+        ("Candidate", 24), ("Profile created", 14), ("Stage", 20), ("Current role", 26), ("Current company", 22), ("Level", 12),
         ("Date of birth", 14), ("Phone", 18), ("Personal email", 28), ("Company email", 28), ("LinkedIn", 34),
         ("Current CTC (LPA)", 16), ("Includes variable", 14), ("Variable (LPA)", 14), ("Expected CTC (LPA)", 16),
         ("Notice period (days)", 14), ("Submitted on", 20), ("Submitted by", 20), ("Interview at", 20),
@@ -51,11 +51,12 @@ public static class CandidateExportWorkbook
             var cells = new XLCellValue[]
             {
                 row.FullName,
+                Local(row.ProfileCreatedAt, timeZone).Date,
                 DisplayNames.Of(row.Stage),
                 row.CurrentRole,
                 row.CurrentCompany,
                 DisplayNames.Of(row.Level),
-                row.DateOfBirth.ToDateTime(TimeOnly.MinValue),
+                row.DateOfBirth is { } dateOfBirth ? dateOfBirth.ToDateTime(TimeOnly.MinValue) : Blank.Value,
                 row.Phone,
                 row.PersonalEmail,
                 Text(row.CompanyEmail),
@@ -97,10 +98,13 @@ public static class CandidateExportWorkbook
         else
         {
             sheet.Row(1).Style.Font.Bold = true;
-            sheet.Cell(2, 1).Value = "No candidates have been submitted to this job yet.";
+            sheet.Cell(2, 1).Value = export.IsFiltered
+                ? "No candidates match the selected filters."
+                : "No candidates have been submitted to this job yet.";
             sheet.Cell(2, 1).Style.Font.Italic = true;
         }
 
+        FormatColumn(sheet, "Profile created", DateFormat, lastRow);
         FormatColumn(sheet, "Date of birth", DateFormat, lastRow);
         FormatColumn(sheet, "Joining date", DateFormat, lastRow);
         foreach (var header in new[] { "Current CTC (LPA)", "Variable (LPA)", "Expected CTC (LPA)" })
@@ -143,6 +147,7 @@ public static class CandidateExportWorkbook
             ("Interview rounds", export.InterviewRounds.Count > 0
                 ? string.Join("  →  ", export.InterviewRounds.Select((name, index) => $"{index + 1}. {name}"))
                 : Blank.Value),
+            ("Included", export.Scope),
             ("Total candidates", export.Rows.Count),
             ("Exported at", Local(generatedAt, timeZone)),
             ("Time zone", timeZone.Id)

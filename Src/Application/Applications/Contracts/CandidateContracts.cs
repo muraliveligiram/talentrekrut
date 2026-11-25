@@ -8,7 +8,7 @@ public class CandidateWriteRequest
     public string CurrentRole { get; set; } = string.Empty;
     public string CurrentCompany { get; set; } = string.Empty;
     public CandidateLevel Level { get; set; }
-    public DateOnly DateOfBirth { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string PersonalEmail { get; set; } = string.Empty;
     public string? CompanyEmail { get; set; }
@@ -48,7 +48,7 @@ public sealed record CandidateResponse(
     string CurrentRole,
     string CurrentCompany,
     CandidateLevel Level,
-    DateOnly DateOfBirth,
+    DateOnly? DateOfBirth,
     string Phone,
     string PersonalEmail,
     string? CompanyEmail,

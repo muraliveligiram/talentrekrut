@@ -27,7 +27,6 @@ function renderForm(url = '/candidates/new') {
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole('textbox', { name: 'Full name' }), 'Priya Sharma')
-  await user.type(screen.getByLabelText(/^date of birth/i), '1994-05-17')
   await user.type(screen.getByRole('textbox', { name: 'Contact number' }), '+91 98765 43210')
   await user.type(screen.getByRole('textbox', { name: 'Personal email' }), 'priya@mail.test')
   await user.type(screen.getByRole('textbox', { name: 'Current role' }), 'Senior Engineer')
@@ -61,6 +60,7 @@ describe('CandidateFormPage', () => {
 
     expect(screen.queryByRole('spinbutton', { name: 'Variable component (LPA)' })).not.toBeInTheDocument()
     await fillRequired(user)
+    await user.type(screen.getByLabelText(/^date of birth/i), '1994-05-17')
     await user.click(screen.getByRole('checkbox', { name: /includes variable pay/i }))
     await user.type(screen.getByRole('spinbutton', { name: 'Variable component (LPA)' }), '3')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Notice period' }), '60 days')
@@ -81,5 +81,16 @@ describe('CandidateFormPage', () => {
       linkedInUrl: null,
       jobId: 5,
     })
+  })
+
+  it('saves without a date of birth, since it is optional', async () => {
+    const user = userEvent.setup()
+    renderForm()
+
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Add candidate' }))
+
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1))
+    expect(mocks.mutate.mock.calls[0][0]).toMatchObject({ fullName: 'Priya Sharma', dateOfBirth: null })
   })
 })

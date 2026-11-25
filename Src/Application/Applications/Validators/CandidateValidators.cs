@@ -15,12 +15,14 @@ public class CandidateWriteRequestValidator<T> : AbstractValidator<T>
         RuleFor(request => request.CurrentRole).NotEmpty().MaximumLength(200);
         RuleFor(request => request.CurrentCompany).NotEmpty().MaximumLength(200);
         RuleFor(request => request.Level).IsInEnum();
+        // Optional, but when given it must make the candidate between 16 and 80.
         RuleFor(request => request.DateOfBirth)
             .Must(dateOfBirth =>
             {
                 var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
                 return dateOfBirth <= today.AddYears(-16) && dateOfBirth >= today.AddYears(-80);
             })
+            .When(request => request.DateOfBirth.HasValue)
             .WithMessage("Date of birth must make the candidate between 16 and 80 years old.");
         RuleFor(request => request.Phone)
             .NotEmpty()

@@ -6,7 +6,8 @@ public sealed class Candidate : BaseEntity
     public string CurrentRole { get; set; } = string.Empty;
     public string CurrentCompany { get; set; } = string.Empty;
     public CandidateLevel Level { get; set; }
-    public DateOnly DateOfBirth { get; set; }
+    /// <summary>Optional: not every candidate shares it.</summary>
+    public DateOnly? DateOfBirth { get; set; }
     public string Phone { get; set; } = string.Empty;
     /// <summary>Digits only, used for duplicate detection.</summary>
     public string NormalizedPhone { get; set; } = string.Empty;

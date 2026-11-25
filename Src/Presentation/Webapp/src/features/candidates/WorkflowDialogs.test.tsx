@@ -37,6 +37,7 @@ const base: Application = {
   joiningDate: null,
   notJoiningReasons: [],
   notJoiningNotes: null,
+  candidateCreatedAt: '2026-11-01T09:00:00Z',
 }
 
 describe('WorkflowDialog', () => {

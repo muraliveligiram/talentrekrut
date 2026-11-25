@@ -109,6 +109,14 @@ public sealed class CandidateTests
             Env.CandidatePayload("Kid", "kid@mail.test", "9000000004", dateOfBirth: DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-10))));
         Assert.Equal(HttpStatusCode.BadRequest, minor.StatusCode);
 
+        // Date of birth is optional.
+        var withoutDateOfBirth = Env.CandidatePayload("NoDob", "nodob@mail.test", "9000000007");
+        withoutDateOfBirth["dateOfBirth"] = null;
+        var savedWithoutDateOfBirth = await env.Send(env.Admin, HttpMethod.Post, "/api/candidates", withoutDateOfBirth);
+        Assert.Equal(HttpStatusCode.Created, savedWithoutDateOfBirth.StatusCode);
+        var noDob = await savedWithoutDateOfBirth.Content.ReadFromJsonAsync<CandidateResponse>(Json);
+        Assert.Null(noDob!.DateOfBirth);
+
         var badLinkedIn = await env.Send(env.Admin, HttpMethod.Post, "/api/candidates",
             Env.CandidatePayload("Dev", "dev@mail.test", "9000000005", linkedIn: "https://example.com/dev"));
         Assert.Equal(HttpStatusCode.BadRequest, badLinkedIn.StatusCode);
@@ -285,6 +293,64 @@ public sealed class CandidateTests
         Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
         using var emptyWorkbook = new XLWorkbook(await empty.Content.ReadAsStreamAsync());
         Assert.Contains("No candidates", emptyWorkbook.Worksheet("Candidates").Cell(2, 1).GetString());
+    }
+
+    [Fact]
+    public async Task Export_can_be_limited_to_selected_candidates_stage_and_profile_created_dates()
+    {
+        await using var env = await Env.CreateAsync();
+        var jobId = await env.CreateOpenJobAsync("Platform Engineer", assignRecruiter: true);
+        var old = await env.CreateCandidateAsync(env.Admin, "Old Profile", "old@mail.test", "9000000040", jobId);
+        var recent = await env.CreateCandidateAsync(env.Admin, "Recent Profile", "recent@mail.test", "9000000041", jobId);
+        var shortlisted = await env.CreateCandidateAsync(env.Admin, "Shortlisted Profile", "short@mail.test", "9000000042", jobId);
+        await env.BackdateCandidateAsync(old.Id, days: 40);
+        await env.PostAsync<ApplicationResponse>(env.Admin, $"/api/applications/{shortlisted.Applications[0].Id}/screening", new { Shortlisted = true });
+
+        async Task<(List<string> Names, string Scope)> Export(string query)
+        {
+            var response = await env.Send(env.Recruiter, HttpMethod.Get, $"/api/jobs/{jobId}/applications/export?timeZone=UTC{query}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var workbook = new XLWorkbook(await response.Content.ReadAsStreamAsync());
+            var sheet = workbook.Worksheet("Candidates");
+            var names = sheet.RowsUsed().Skip(1).Select(row => row.Cell(1).GetString())
+                .Where(name => !name.StartsWith("No candidates", StringComparison.Ordinal)).Order().ToList();
+            var scope = workbook.Worksheet("Summary").RowsUsed().Single(row => row.Cell(1).GetString() == "Included").Cell(2).GetString();
+            return (names, scope);
+        }
+
+        // Nothing selected and no filters: everything.
+        var all = await Export("");
+        Assert.Equal(["Old Profile", "Recent Profile", "Shortlisted Profile"], all.Names);
+        Assert.Equal("All candidates", all.Scope);
+
+        // Only the selected applications.
+        var selected = await Export($"&applicationIds={old.Applications[0].Id}&applicationIds={shortlisted.Applications[0].Id}");
+        Assert.Equal(["Old Profile", "Shortlisted Profile"], selected.Names);
+        Assert.Equal("2 selected candidates", selected.Scope);
+
+        // Profile created date range, inclusive.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var lastWeek = await Export($"&createdFrom={today.AddDays(-7):yyyy-MM-dd}&createdTo={today:yyyy-MM-dd}");
+        Assert.Equal(["Recent Profile", "Shortlisted Profile"], lastWeek.Names);
+        Assert.StartsWith("Profiles created", lastWeek.Scope);
+        var olderOnly = await Export($"&createdTo={today.AddDays(-30):yyyy-MM-dd}");
+        Assert.Equal(["Old Profile"], olderOnly.Names);
+
+        // Filters combine: selection, stage and dates all apply.
+        var combined = await Export($"&applicationIds={old.Applications[0].Id}&applicationIds={shortlisted.Applications[0].Id}&stage=Shortlisted&createdFrom={today.AddDays(-7):yyyy-MM-dd}");
+        Assert.Equal(["Shortlisted Profile"], combined.Names);
+
+        // No match still downloads, with a note instead of rows.
+        var none = await Export($"&createdFrom={today.AddDays(1):yyyy-MM-dd}");
+        Assert.Empty(none.Names);
+
+        var reversed = await env.Send(env.Recruiter, HttpMethod.Get,
+            $"/api/jobs/{jobId}/applications/export?createdFrom={today:yyyy-MM-dd}&createdTo={today.AddDays(-1):yyyy-MM-dd}");
+        Assert.Equal(HttpStatusCode.BadRequest, reversed.StatusCode);
+
+        // The pipeline exposes the profile's creation time for the date filter.
+        var pipeline = await env.GetAsync<List<ApplicationResponse>>(env.Recruiter, $"/api/jobs/{jobId}/applications");
+        Assert.All(pipeline, application => Assert.NotEqual(default, application.CandidateCreatedAt));
     }
 
     [Fact]
@@ -649,6 +715,16 @@ public sealed class CandidateTests
             var application = await db.JobApplications.SingleAsync(item => item.Id == applicationId);
             application.Stage = ApplicationStage.InterviewScheduled;
             application.InterviewScheduledAt = scheduledAt;
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>Moves a candidate profile's creation time back.</summary>
+        public async Task BackdateCandidateAsync(long candidateId, int days)
+        {
+            await using var scope = _factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<Repository.RekrutDbContext>();
+            var candidate = await db.Candidates.SingleAsync(item => item.Id == candidateId);
+            candidate.CreatedAt = candidate.CreatedAt.AddDays(-days);
             await db.SaveChangesAsync();
         }
 

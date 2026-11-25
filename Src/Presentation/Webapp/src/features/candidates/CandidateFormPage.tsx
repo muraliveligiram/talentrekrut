@@ -38,10 +38,10 @@ const optionalText = (max: number) => z.string().trim().max(max)
 const schema = z
   .object({
     fullName: z.string().trim().min(1, 'Full name is required.').max(200),
+    // Optional; when given, the candidate must be between 16 and 80.
     dateOfBirth: z
       .string()
-      .min(1, 'Date of birth is required.')
-      .refine((value) => value <= yearsAgo(16) && value >= yearsAgo(80), 'Candidate must be between 16 and 80 years old.'),
+      .refine((value) => !value || (value <= yearsAgo(16) && value >= yearsAgo(80)), 'Candidate must be between 16 and 80 years old.'),
     phone: z
       .string()
       .trim()
@@ -127,7 +127,7 @@ export function CandidateFormPage() {
     if (candidate) {
       reset({
         fullName: candidate.fullName,
-        dateOfBirth: candidate.dateOfBirth,
+        dateOfBirth: candidate.dateOfBirth ?? '',
         phone: candidate.phone,
         personalEmail: candidate.personalEmail,
         linkedInUrl: candidate.linkedInUrl ?? '',
@@ -151,6 +151,7 @@ export function CandidateFormPage() {
     save.mutate(
       {
         ...profile,
+        dateOfBirth: profile.dateOfBirth || null,
         companyEmail: profile.companyEmail || null,
         linkedInUrl: profile.linkedInUrl || null,
         notes: profile.notes || null,
@@ -202,7 +203,7 @@ export function CandidateFormPage() {
             <Field label="Full name" required error={errors.fullName?.message}>
               <Input autoComplete="off" {...register('fullName')} />
             </Field>
-            <Field label="Date of birth" required error={errors.dateOfBirth?.message}>
+            <Field label="Date of birth" error={errors.dateOfBirth?.message} hint="Optional">
               <Input type="date" max={yearsAgo(16)} min={yearsAgo(80)} {...register('dateOfBirth')} />
             </Field>
             <Field label="Contact number" required error={errors.phone?.message}>

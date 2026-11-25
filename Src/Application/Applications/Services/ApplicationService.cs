@@ -54,7 +54,10 @@ public sealed class ApplicationService(
         return true;
     }
 
-    public async Task<JobCandidateExport?> GetJobExportAsync(long jobId, CancellationToken cancellationToken = default)
+    public async Task<JobCandidateExport?> GetJobExportAsync(
+        long jobId,
+        JobExportFilter filter,
+        CancellationToken cancellationToken = default)
     {
         var job = await repository.GetVisibleJobAsync(jobId, currentUser.Scope(), cancellationToken);
         if (job is null)
@@ -63,12 +66,20 @@ public sealed class ApplicationService(
         }
 
         var applications = await repository.GetApplicationsForJobAsync(jobId, cancellationToken);
+        var selected = filter.ApplicationIds.ToHashSet();
         var rows = applications
+            .Where(application => selected.Count == 0 || selected.Contains(application.Id))
+            .Where(application => filter.Stage is null || application.Stage == filter.Stage)
+            .Where(application => IsInRange(
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(application.Candidate.CreatedAt, filter.TimeZone).DateTime),
+                filter.CreatedFrom,
+                filter.CreatedTo))
             .OrderBy(application => application.Stage)
             .ThenBy(application => application.Candidate.FullName, StringComparer.CurrentCultureIgnoreCase)
             .Select(application => new JobCandidateExportRow(
                 application.CandidateId,
                 application.Candidate.FullName,
+                application.Candidate.CreatedAt,
                 application.Candidate.CurrentRole,
                 application.Candidate.CurrentCompany,
                 application.Candidate.Level,
@@ -104,7 +115,50 @@ public sealed class ApplicationService(
             job.Location,
             job.Openings,
             job.InterviewRounds.OrderBy(round => round.Sequence).Select(round => round.Name).ToArray(),
-            rows);
+            rows,
+            DescribeScope(filter),
+            IsFiltered: selected.Count > 0 || filter.Stage is not null || filter.CreatedFrom is not null || filter.CreatedTo is not null);
+    }
+
+    private static bool IsInRange(DateOnly date, DateOnly? from, DateOnly? to) =>
+        (from is null || date >= from) && (to is null || date <= to);
+
+    /// <summary>Describes what an export covers, for its summary sheet.</summary>
+    private static string DescribeScope(JobExportFilter filter)
+    {
+        static string Day(DateOnly date) => date.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+        var parts = new List<string>();
+        if (filter.ApplicationIds.Count > 0)
+        {
+            parts.Add(filter.ApplicationIds.Count == 1 ? "1 selected candidate" : $"{filter.ApplicationIds.Count} selected candidates");
+        }
+
+        if (filter.Stage is { } stage)
+        {
+            parts.Add($"stage: {DisplayNames.Of(stage)}");
+        }
+
+        switch (filter.CreatedFrom, filter.CreatedTo)
+        {
+            case ({ } from, { } to):
+                parts.Add($"profiles created {Day(from)} to {Day(to)}");
+                break;
+            case ({ } from, null):
+                parts.Add($"profiles created on or after {Day(from)}");
+                break;
+            case (null, { } to):
+                parts.Add($"profiles created on or before {Day(to)}");
+                break;
+        }
+
+        if (parts.Count == 0)
+        {
+            return "All candidates";
+        }
+
+        var text = string.Join("; ", parts);
+        return char.ToUpperInvariant(text[0]) + text[1..];
     }
 
     public async Task<ApplicationResponse?> GetByIdAsync(long id, CancellationToken cancellationToken = default)

@@ -2,6 +2,7 @@ import { http } from '@/api/http'
 import { fileNameFromDisposition } from '@/lib/download'
 import type {
   Application,
+  ApplicationStage,
   Candidate,
   CandidateFilters,
   CandidatePage,
@@ -88,9 +89,27 @@ export async function getPipelineStats(from: Date, to: Date) {
 }
 
 /** Downloads every candidate on a job as an Excel workbook, with times in the browser's time zone. */
-export async function exportJobApplications(jobId: string) {
+/** Narrows an export. With application IDs, only those candidates; otherwise everything matching the filters. */
+export interface JobExportOptions {
+  applicationIds?: number[]
+  stage?: ApplicationStage
+  /** Profile created on or after this date (yyyy-mm-dd). */
+  createdFrom?: string
+  /** Profile created on or before this date (yyyy-mm-dd). */
+  createdTo?: string
+}
+
+export async function exportJobApplications(jobId: string, options: JobExportOptions = {}) {
   const response = await http.get<Blob>(`/jobs/${jobId}/applications/export`, {
-    params: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    params: {
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      applicationIds: options.applicationIds?.length ? options.applicationIds : undefined,
+      stage: options.stage || undefined,
+      createdFrom: options.createdFrom || undefined,
+      createdTo: options.createdTo || undefined,
+    },
+    // Repeat the key (applicationIds=1&applicationIds=2), which ASP.NET Core binds to an array.
+    paramsSerializer: { indexes: null },
     responseType: 'blob',
   })
   const fileName = fileNameFromDisposition(response.headers['content-disposition'], `job-${jobId}-candidates.xlsx`)

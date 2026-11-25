@@ -40,7 +40,8 @@ internal static class ApplicationMapper
         RoundProgress(application),
         application.JoiningDate,
         application.NotJoiningReasons.ToArray(),
-        application.NotJoiningNotes);
+        application.NotJoiningNotes,
+        application.Candidate.CreatedAt);
 
     /// <summary>
     /// Merges the job's planned rounds with the rounds recorded for this candidate, so the response

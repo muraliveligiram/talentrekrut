@@ -2,6 +2,7 @@ import { CalendarCheck, CalendarClock, Check, ChevronRight, CircleAlert, Clipboa
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/input'
 import { JobStatusBadge } from '@/features/jobs/JobStatusBadge'
 import { cn, formatDate } from '@/lib/utils'
 import {
@@ -57,9 +58,18 @@ interface ApplicationCardProps {
   linkToCandidate?: boolean
   /** Admins only: shows a "Remove from job" action. */
   onRemove?: (application: Application) => void
+  /** Shows a checkbox for picking the candidate, e.g. for an export. */
+  selection?: { selected: boolean; onChange: (selected: boolean) => void }
 }
 
-export function ApplicationCard({ application, context, onAction, linkToCandidate = true, onRemove }: ApplicationCardProps) {
+export function ApplicationCard({
+  application,
+  context,
+  onAction,
+  linkToCandidate = true,
+  onRemove,
+  selection,
+}: ApplicationCardProps) {
   const { stage } = application
   const interviewAt = application.interviewScheduledAt ? new Date(application.interviewScheduledAt) : null
   const round = activeRound(application.rounds)
@@ -67,40 +77,55 @@ export function ApplicationCard({ application, context, onAction, linkToCandidat
   const reachedRounds = application.rounds.some((item) => item.status !== 'Upcoming')
 
   return (
-    <article className="flex flex-col gap-4 rounded-xl border bg-surface p-4 sm:p-5">
+    <article
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border bg-surface p-4 transition-colors sm:p-5',
+        selection?.selected && 'border-primary ring-1 ring-primary',
+      )}
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          {context === 'candidate' ? (
-            <>
-              <Link to={`/jobs/${application.jobId}`} className="truncate font-medium hover:underline">
-                {application.jobTitle}
-              </Link>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                <span>
-                  {application.jobCode} · {application.companyName}
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="sr-only">Job status:</span>
-                  <JobStatusBadge status={application.jobStatus} />
-                </span>
-              </span>
-            </>
-          ) : (
-            <>
-              {linkToCandidate ? (
-                <Link to={`/candidates/${application.candidateId}`} className="truncate font-medium hover:underline">
-                  {application.candidateName}
-                </Link>
-              ) : (
-                <span className="truncate font-medium">{application.candidateName}</span>
-              )}
-              <span className="truncate text-xs text-muted">
-                {application.candidateRole}
-                {application.candidateCompany ? ` at ${application.candidateCompany}` : ''} ·{' '}
-                {levelLabels[application.candidateLevel]}
-              </span>
-            </>
+        <div className="flex min-w-0 items-start gap-3">
+          {selection && (
+            <Checkbox
+              className="mt-1"
+              checked={selection.selected}
+              onChange={(event) => selection.onChange(event.target.checked)}
+              aria-label={`Select ${context === 'job' ? application.candidateName : application.jobTitle}`}
+            />
           )}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {context === 'candidate' ? (
+              <>
+                <Link to={`/jobs/${application.jobId}`} className="truncate font-medium hover:underline">
+                  {application.jobTitle}
+                </Link>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span>
+                    {application.jobCode} · {application.companyName}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="sr-only">Job status:</span>
+                    <JobStatusBadge status={application.jobStatus} />
+                  </span>
+                </span>
+              </>
+            ) : (
+              <>
+                {linkToCandidate ? (
+                  <Link to={`/candidates/${application.candidateId}`} className="truncate font-medium hover:underline">
+                    {application.candidateName}
+                  </Link>
+                ) : (
+                  <span className="truncate font-medium">{application.candidateName}</span>
+                )}
+                <span className="truncate text-xs text-muted">
+                  {application.candidateRole}
+                  {application.candidateCompany ? ` at ${application.candidateCompany}` : ''} ·{' '}
+                  {levelLabels[application.candidateLevel]}
+                </span>
+              </>
+            )}
+          </div>
         </div>
         <StageBadge stage={stage} />
       </header>

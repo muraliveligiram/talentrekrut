@@ -11,15 +11,33 @@ public sealed record JobCandidateExport(
     string? Location,
     int Openings,
     IReadOnlyList<string> InterviewRounds,
-    IReadOnlyList<JobCandidateExportRow> Rows);
+    IReadOnlyList<JobCandidateExportRow> Rows,
+    // Which candidates the export covers, e.g. "3 selected candidates" or "All candidates".
+    string Scope,
+    bool IsFiltered);
+
+/// <summary>
+/// Narrows a job export. Selected application IDs, when given, limit it to those candidates;
+/// the stage and the profile-created date range (inclusive, in <paramref name="TimeZone"/>) always apply.
+/// </summary>
+public sealed record JobExportFilter(
+    IReadOnlyCollection<long> ApplicationIds,
+    ApplicationStage? Stage,
+    DateOnly? CreatedFrom,
+    DateOnly? CreatedTo,
+    TimeZoneInfo TimeZone)
+{
+    public static JobExportFilter None(TimeZoneInfo timeZone) => new([], null, null, null, timeZone);
+}
 
 public sealed record JobCandidateExportRow(
     long CandidateId,
     string FullName,
+    DateTimeOffset ProfileCreatedAt,
     string CurrentRole,
     string CurrentCompany,
     CandidateLevel Level,
-    DateOnly DateOfBirth,
+    DateOnly? DateOfBirth,
     string Phone,
     string PersonalEmail,
     string? CompanyEmail,

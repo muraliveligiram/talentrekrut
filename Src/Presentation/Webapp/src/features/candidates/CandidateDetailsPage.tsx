@@ -205,8 +205,14 @@ export function CandidateDetailsPage() {
                 <DetailItem label="Expected CTC">{formatLpa(candidate.expectedCtcLpa)}</DetailItem>
                 <DetailItem label="Notice period">{noticeLabel(candidate.noticePeriodDays)}</DetailItem>
                 <DetailItem label="Date of birth">
-                  {formatDate(`${candidate.dateOfBirth}T00:00:00`)}{' '}
-                  <span className="text-muted">({age(candidate.dateOfBirth)} yrs)</span>
+                  {candidate.dateOfBirth ? (
+                    <>
+                      {formatDate(`${candidate.dateOfBirth}T00:00:00`)}{' '}
+                      <span className="text-muted">({age(candidate.dateOfBirth)} yrs)</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">Not provided</span>
+                  )}
                 </DetailItem>
                 <DetailItem label="Sourced by">{candidate.sourcedByName}</DetailItem>
                 <DetailItem label="Added">{formatDate(candidate.createdAt)}</DetailItem>

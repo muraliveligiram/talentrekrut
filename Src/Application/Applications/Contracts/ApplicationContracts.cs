@@ -28,7 +28,9 @@ public sealed record ApplicationResponse(
     DateOnly? JoiningDate,
     IReadOnlyList<NotJoiningReason> NotJoiningReasons,
     // Internal free text. Null for vendors.
-    string? NotJoiningNotes);
+    string? NotJoiningNotes,
+    // When the candidate's profile was created; the pipeline's date filter uses it.
+    DateTimeOffset CandidateCreatedAt);
 
 /// <summary>Status of one interview round for a candidate. Upcoming rounds have no record yet.</summary>
 public sealed record RoundProgressResponse(

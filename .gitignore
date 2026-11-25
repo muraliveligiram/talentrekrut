@@ -35,3 +35,6 @@ coverage/
 
 # Deployment output
 publish/
+
+# Linux App Service package (scripts/publish-linux.sh)
+publishreact/

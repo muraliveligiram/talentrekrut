@@ -119,5 +119,7 @@ export function useOpenJobs(enabled = true) {
 
 
 export function useExportJobApplications() {
-  return useMutation({ mutationFn: (jobId: string) => api.exportJobApplications(jobId) })
+  return useMutation({
+    mutationFn: ({ jobId, ...options }: { jobId: string } & api.JobExportOptions) => api.exportJobApplications(jobId, options),
+  })
 }

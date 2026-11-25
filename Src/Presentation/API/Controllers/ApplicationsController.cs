@@ -14,6 +14,9 @@ public sealed class ApplicationsController(
     IApplicationService applicationService,
     TimeProvider timeProvider) : ControllerBase
 {
+    /// <summary>Upper bound on selected candidates per export, which keeps the query string a sane length.</summary>
+    private const int MaxExportSelection = 500;
+
     [HttpGet("jobs/{jobId:long}/applications")]
     [ProducesResponseType(typeof(IReadOnlyList<ApplicationResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -26,26 +29,51 @@ public sealed class ApplicationsController(
     }
 
     /// <summary>
-    /// Downloads every candidate submitted to the job as an Excel workbook.
-    /// Pass the browser's IANA <paramref name="timeZone"/> (e.g. "Asia/Kolkata") so times match the user's clock.
+    /// Downloads the job's candidates as an Excel workbook: all of them, or only those that match the filters.
+    /// Pass the browser's IANA <paramref name="timeZone"/> (e.g. "Asia/Kolkata") so times and the date range match the user's clock.
     /// </summary>
+    /// <param name="jobId">The job.</param>
+    /// <param name="timeZone">IANA or Windows time zone ID; UTC when missing or unknown.</param>
+    /// <param name="applicationIds">Only these applications (repeat the parameter). Empty exports every candidate that matches the other filters.</param>
+    /// <param name="stage">Only candidates at this stage.</param>
+    /// <param name="createdFrom">Only profiles created on or after this date (yyyy-MM-dd).</param>
+    /// <param name="createdTo">Only profiles created on or before this date (yyyy-MM-dd).</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
     [HttpGet("jobs/{jobId:long}/applications/export")]
     [Authorize(Roles = RoleNames.Staff)]
     [Produces(CandidateExportWorkbook.ContentType)]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ExportForJob(
         long jobId,
         [FromQuery] string? timeZone,
+        [FromQuery] long[]? applicationIds,
+        [FromQuery] ApplicationStage? stage,
+        [FromQuery] DateOnly? createdFrom,
+        [FromQuery] DateOnly? createdTo,
         CancellationToken cancellationToken)
     {
-        var export = await applicationService.GetJobExportAsync(jobId, cancellationToken);
+        if (createdFrom is { } from && createdTo is { } to && from > to)
+        {
+            ModelState.AddModelError(nameof(createdFrom), "The start date must be on or before the end date.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (applicationIds is { Length: > MaxExportSelection })
+        {
+            ModelState.AddModelError(nameof(applicationIds), $"Select at most {MaxExportSelection} candidates, or clear the selection to export all.");
+            return ValidationProblem(ModelState);
+        }
+
+        var zone = ResolveTimeZone(timeZone);
+        var filter = new JobExportFilter(applicationIds?.Distinct().ToArray() ?? [], stage, createdFrom, createdTo, zone);
+        var export = await applicationService.GetJobExportAsync(jobId, filter, cancellationToken);
         if (export is null)
         {
             return NotFound();
         }
 
-        var zone = ResolveTimeZone(timeZone);
         var generatedAt = timeProvider.GetUtcNow();
         var content = CandidateExportWorkbook.Build(export, zone, generatedAt);
         return File(content, CandidateExportWorkbook.ContentType, CandidateExportWorkbook.FileName(export, zone, generatedAt));
