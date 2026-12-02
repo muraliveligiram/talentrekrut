@@ -1,0 +1,21 @@
+{
+  "name": "talent-pool-e2e",
+  "private": true,
+  "description": "End-to-end tests for Talent Pool (React web app + ASP.NET Core API) using Playwright.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/mssql": "^12.3.1",
+    "@types/node": "^24.19.4",
+    "mssql": "^11.0.3",
+    "read-excel-file": "^5.8.8",
+    "typescript": "^5.9.3"
+  }
+}

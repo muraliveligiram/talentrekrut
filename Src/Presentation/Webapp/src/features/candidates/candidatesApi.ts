@@ -2,10 +2,12 @@ import { http } from '@/api/http'
 import { fileNameFromDisposition } from '@/lib/download'
 import type {
   Application,
+  ApplicationStage,
   Candidate,
   CandidateFilters,
   CandidatePage,
   CandidateWriteRequest,
+  NotJoiningReason,
   RejectionReason,
 } from './candidateTypes'
 
@@ -32,6 +34,26 @@ export async function createCandidate(request: CandidateWriteRequest & { jobId: 
 
 export async function updateCandidate(id: string, request: CandidateWriteRequest) {
   return (await http.put<Candidate>(`/candidates/${id}`, request)).data
+}
+
+export async function uploadResume(candidateId: number, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  // The client defaults to JSON, which would make axios serialise the FormData as JSON. Marking it
+  // multipart keeps it as a file upload; the browser adds the boundary to the header itself.
+  const response = await http.put<Candidate>(`/candidates/${candidateId}/resume`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return response.data
+}
+
+export async function removeResume(candidateId: number) {
+  return (await http.delete<Candidate>(`/candidates/${candidateId}/resume`)).data
+}
+
+/** Downloads the resume through the API (it needs the sign-in token, so a plain link won't do). */
+export async function downloadResume(candidateId: number) {
+  return (await http.get<Blob>(`/candidates/${candidateId}/resume`, { responseType: 'blob' })).data
 }
 
 export async function deleteCandidate(id: number) {
@@ -63,9 +85,20 @@ export async function scheduleInterview(id: number, request: { scheduledAt: stri
 
 export async function recordOutcome(
   id: number,
-  request: { selected: boolean; rejectionReasons: RejectionReason[]; notes: string | null },
+  request: { passed: boolean; rejectionReasons: RejectionReason[]; notes: string | null },
 ) {
   return (await http.post<Application>(`/applications/${id}/outcome`, request)).data
+}
+
+export async function setJoiningDate(id: number, request: { joiningDate: string; notes: string | null }) {
+  return (await http.post<Application>(`/applications/${id}/joining-date`, request)).data
+}
+
+export async function recordJoining(
+  id: number,
+  request: { joined: boolean; notJoiningReasons: NotJoiningReason[]; notes: string | null },
+) {
+  return (await http.post<Application>(`/applications/${id}/joining`, request)).data
 }
 
 export async function getPipelineStats(from: Date, to: Date) {
@@ -76,9 +109,27 @@ export async function getPipelineStats(from: Date, to: Date) {
 }
 
 /** Downloads every candidate on a job as an Excel workbook, with times in the browser's time zone. */
-export async function exportJobApplications(jobId: string) {
+/** Narrows an export. With application IDs, only those candidates; otherwise everything matching the filters. */
+export interface JobExportOptions {
+  applicationIds?: number[]
+  stage?: ApplicationStage
+  /** Profile created on or after this date (yyyy-mm-dd). */
+  createdFrom?: string
+  /** Profile created on or before this date (yyyy-mm-dd). */
+  createdTo?: string
+}
+
+export async function exportJobApplications(jobId: string, options: JobExportOptions = {}) {
   const response = await http.get<Blob>(`/jobs/${jobId}/applications/export`, {
-    params: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    params: {
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      applicationIds: options.applicationIds?.length ? options.applicationIds : undefined,
+      stage: options.stage || undefined,
+      createdFrom: options.createdFrom || undefined,
+      createdTo: options.createdTo || undefined,
+    },
+    // Repeat the key (applicationIds=1&applicationIds=2), which ASP.NET Core binds to an array.
+    paramsSerializer: { indexes: null },
     responseType: 'blob',
   })
   const fileName = fileNameFromDisposition(response.headers['content-disposition'], `job-${jobId}-candidates.xlsx`)
@@ -89,8 +140,11 @@ export interface SubmissionOutcomes {
   submitted: number
   inProgress: number
   notShortlisted: number
+  /** Selected and waiting to join. */
   selected: number
   rejected: number
+  joined: number
+  notJoined: number
 }
 
 export interface RecruiterActivity {

@@ -1,4 +1,4 @@
-import { Briefcase, ExternalLink, Mail, Pencil, Phone, Send, Trash2 } from 'lucide-react'
+import { Briefcase, ExternalLink, FileText, Mail, Pencil, Phone, Send, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -17,8 +17,9 @@ import { getErrorMessage } from '@/lib/api-error'
 import { formatDate } from '@/lib/utils'
 import { ApplicationCard } from './ApplicationCard'
 import { RemoveApplicationDialog } from './RemoveApplicationDialog'
-import { formatLpa, levelLabels, noticeLabel, type Application } from './candidateTypes'
+import { formatFileSize, formatLpa, levelLabels, noticeLabel, type Application, type Candidate } from './candidateTypes'
 import { SubmitToJobDialog } from './SubmitToJobDialog'
+import { ResumeDownloadButton } from './ResumeDownloadButton'
 import { useCandidate, useDeleteCandidate } from './useCandidates'
 import { WorkflowDialog, type WorkflowAction } from './WorkflowDialogs'
 
@@ -194,6 +195,9 @@ export function CandidateDetailsPage() {
             </CardHeader>
             <CardContent>
               <DetailList className="sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                <DetailItem label="Resume" wide>
+                  <ResumeDownload candidate={candidate} />
+                </DetailItem>
                 <DetailItem label="Current CTC">
                   {formatLpa(candidate.currentCtcLpa)}
                   {candidate.currentCtcIncludesVariable && (
@@ -205,8 +209,14 @@ export function CandidateDetailsPage() {
                 <DetailItem label="Expected CTC">{formatLpa(candidate.expectedCtcLpa)}</DetailItem>
                 <DetailItem label="Notice period">{noticeLabel(candidate.noticePeriodDays)}</DetailItem>
                 <DetailItem label="Date of birth">
-                  {formatDate(`${candidate.dateOfBirth}T00:00:00`)}{' '}
-                  <span className="text-muted">({age(candidate.dateOfBirth)} yrs)</span>
+                  {candidate.dateOfBirth ? (
+                    <>
+                      {formatDate(`${candidate.dateOfBirth}T00:00:00`)}{' '}
+                      <span className="text-muted">({age(candidate.dateOfBirth)} yrs)</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">Not provided</span>
+                  )}
                 </DetailItem>
                 <DetailItem label="Sourced by">{candidate.sourcedByName}</DetailItem>
                 <DetailItem label="Added">{formatDate(candidate.createdAt)}</DetailItem>
@@ -240,5 +250,26 @@ export function CandidateDetailsPage() {
         onConfirm={confirmDelete}
       />
     </div>
+  )
+}
+
+/** The resume's name and size, with a download button. */
+function ResumeDownload({ candidate }: { candidate: Candidate }) {
+  const resume = candidate.resume
+  if (!resume) {
+    return <span className="text-muted">Not uploaded</span>
+  }
+
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <FileText aria-hidden className="size-4 shrink-0 text-primary" />
+        <span className="truncate" title={resume.fileName}>
+          {resume.fileName}
+        </span>
+        <span className="text-xs text-muted">({formatFileSize(resume.sizeBytes)})</span>
+      </span>
+      <ResumeDownloadButton candidateId={candidate.id} candidateName={candidate.fullName} fileName={resume.fileName} />
+    </span>
   )
 }

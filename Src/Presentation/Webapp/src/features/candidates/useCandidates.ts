@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getJobs } from '@/features/jobs/jobsApi'
 import * as api from './candidatesApi'
-import type { CandidateFilters, CandidateWriteRequest, RejectionReason } from './candidateTypes'
+import type { CandidateFilters, CandidateWriteRequest, NotJoiningReason, RejectionReason } from './candidateTypes'
 
 export function useCandidates(filters: CandidateFilters, page: number, pageSize: number) {
   return useQuery({
@@ -36,6 +36,23 @@ export function useSaveCandidate(id?: string) {
       id ? api.updateCandidate(id, request) : api.createCandidate(request),
     onSuccess: invalidate,
   })
+}
+
+export function useUploadResume() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({
+    mutationFn: ({ candidateId, file }: { candidateId: number; file: File }) => api.uploadResume(candidateId, file),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRemoveResume() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({ mutationFn: api.removeResume, onSuccess: invalidate })
+}
+
+export function useDownloadResume() {
+  return useMutation({ mutationFn: api.downloadResume })
 }
 
 export function useDeleteCandidate() {
@@ -77,8 +94,33 @@ export function useScheduleInterview() {
 export function useRecordOutcome() {
   const invalidate = useInvalidatePipeline()
   return useMutation({
-    mutationFn: ({ id, ...request }: { id: number; selected: boolean; rejectionReasons: RejectionReason[]; notes: string | null }) =>
+    mutationFn: ({ id, ...request }: { id: number; passed: boolean; rejectionReasons: RejectionReason[]; notes: string | null }) =>
       api.recordOutcome(id, request),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSetJoiningDate() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({
+    mutationFn: ({ id, ...request }: { id: number; joiningDate: string; notes: string | null }) =>
+      api.setJoiningDate(id, request),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRecordJoining() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...request
+    }: {
+      id: number
+      joined: boolean
+      notJoiningReasons: NotJoiningReason[]
+      notes: string | null
+    }) => api.recordJoining(id, request),
     onSuccess: invalidate,
   })
 }
@@ -94,5 +136,7 @@ export function useOpenJobs(enabled = true) {
 
 
 export function useExportJobApplications() {
-  return useMutation({ mutationFn: (jobId: string) => api.exportJobApplications(jobId) })
+  return useMutation({
+    mutationFn: ({ jobId, ...options }: { jobId: string } & api.JobExportOptions) => api.exportJobApplications(jobId, options),
+  })
 }

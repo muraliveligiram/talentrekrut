@@ -16,11 +16,12 @@ public static class CandidateExportWorkbook
 
     private static readonly (string Header, double Width)[] Columns =
     [
-        ("Candidate", 24), ("Stage", 20), ("Current role", 26), ("Current company", 22), ("Level", 12),
+        ("Candidate", 24), ("Profile created", 14), ("Stage", 20), ("Current role", 26), ("Current company", 22), ("Level", 12),
         ("Date of birth", 14), ("Phone", 18), ("Personal email", 28), ("Company email", 28), ("LinkedIn", 34),
         ("Current CTC (LPA)", 16), ("Includes variable", 14), ("Variable (LPA)", 14), ("Expected CTC (LPA)", 16),
         ("Notice period (days)", 14), ("Submitted on", 20), ("Submitted by", 20), ("Interview at", 20),
-        ("Rejection reasons", 34), ("Rejection notes", 40), ("Last updated", 20), ("Candidate notes", 50)
+        ("Interview rounds", 48), ("Rejection reasons", 34), ("Rejection notes", 40), ("Joining date", 14),
+        ("Not joining reasons", 34), ("Not joining notes", 40), ("Last updated", 20), ("Candidate notes", 50)
     ];
 
     public static byte[] Build(JobCandidateExport export, TimeZoneInfo timeZone, DateTimeOffset generatedAt)
@@ -50,11 +51,12 @@ public static class CandidateExportWorkbook
             var cells = new XLCellValue[]
             {
                 row.FullName,
+                Local(row.ProfileCreatedAt, timeZone).Date,
                 DisplayNames.Of(row.Stage),
                 row.CurrentRole,
                 row.CurrentCompany,
                 DisplayNames.Of(row.Level),
-                row.DateOfBirth.ToDateTime(TimeOnly.MinValue),
+                row.DateOfBirth is { } dateOfBirth ? dateOfBirth.ToDateTime(TimeOnly.MinValue) : Blank.Value,
                 row.Phone,
                 row.PersonalEmail,
                 Text(row.CompanyEmail),
@@ -67,8 +69,12 @@ public static class CandidateExportWorkbook
                 Local(row.SubmittedAt, timeZone),
                 row.SubmittedByName,
                 row.InterviewScheduledAt is { } interview ? Local(interview, timeZone) : Blank.Value,
+                Text(RoundsSummary(row.Rounds, timeZone)),
                 row.RejectionReasons.Count > 0 ? string.Join(", ", row.RejectionReasons.Select(DisplayNames.Of)) : Blank.Value,
                 Text(row.RejectionNotes),
+                row.JoiningDate is { } joining ? joining.ToDateTime(TimeOnly.MinValue) : Blank.Value,
+                row.NotJoiningReasons.Count > 0 ? string.Join(", ", row.NotJoiningReasons.Select(DisplayNames.Of)) : Blank.Value,
+                Text(row.NotJoiningNotes),
                 Local(row.LastUpdatedAt, timeZone),
                 Text(row.CandidateNotes)
             };
@@ -92,11 +98,15 @@ public static class CandidateExportWorkbook
         else
         {
             sheet.Row(1).Style.Font.Bold = true;
-            sheet.Cell(2, 1).Value = "No candidates have been submitted to this job yet.";
+            sheet.Cell(2, 1).Value = export.IsFiltered
+                ? "No candidates match the selected filters."
+                : "No candidates have been submitted to this job yet.";
             sheet.Cell(2, 1).Style.Font.Italic = true;
         }
 
+        FormatColumn(sheet, "Profile created", DateFormat, lastRow);
         FormatColumn(sheet, "Date of birth", DateFormat, lastRow);
+        FormatColumn(sheet, "Joining date", DateFormat, lastRow);
         foreach (var header in new[] { "Current CTC (LPA)", "Variable (LPA)", "Expected CTC (LPA)" })
         {
             FormatColumn(sheet, header, LpaFormat, lastRow);
@@ -107,7 +117,7 @@ public static class CandidateExportWorkbook
             FormatColumn(sheet, header, DateTimeFormat, lastRow);
         }
 
-        foreach (var header in new[] { "Rejection notes", "Candidate notes" })
+        foreach (var header in new[] { "Interview rounds", "Rejection notes", "Not joining notes", "Candidate notes" })
         {
             sheet.Column(ColumnOf(header)).Style.Alignment.WrapText = true;
         }
@@ -137,6 +147,7 @@ public static class CandidateExportWorkbook
             ("Interview rounds", export.InterviewRounds.Count > 0
                 ? string.Join("  →  ", export.InterviewRounds.Select((name, index) => $"{index + 1}. {name}"))
                 : Blank.Value),
+            ("Included", export.Scope),
             ("Total candidates", export.Rows.Count),
             ("Exported at", Local(generatedAt, timeZone)),
             ("Time zone", timeZone.Id)
@@ -179,6 +190,16 @@ public static class CandidateExportWorkbook
     }
 
     private static int ColumnOf(string header) => Array.FindIndex(Columns, column => column.Header == header) + 1;
+
+    /// <summary>One line per round, e.g. "1. Coding test: Cleared · 2. Face to face: Scheduled 20-Nov 11:00".</summary>
+    private static string RoundsSummary(IReadOnlyList<RoundProgressResponse> rounds, TimeZoneInfo timeZone) =>
+        string.Join(Environment.NewLine, rounds.Select(round =>
+        {
+            var line = $"{round.Sequence}. {round.Name}: {DisplayNames.Of(round.Status)}";
+            return round is { Status: RoundStatus.Scheduled, ScheduledAt: { } at }
+                ? $"{line} {Local(at, timeZone).ToString("dd-MMM HH:mm", CultureInfo.InvariantCulture)}"
+                : line;
+        }));
 
     private static XLCellValue Text(string? value) =>
         string.IsNullOrWhiteSpace(value) ? Blank.Value : value;

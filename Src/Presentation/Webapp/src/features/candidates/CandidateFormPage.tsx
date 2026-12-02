@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -15,7 +15,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PageLoader } from '@/components/ui/spinner'
 import { getErrorMessage, getStatus } from '@/lib/api-error'
 import { LEVELS, levelLabels, NOTICE_PERIODS, noticeLabel } from './candidateTypes'
-import { useCandidate, useOpenJobs, useSaveCandidate } from './useCandidates'
+import { ResumeField } from './ResumeField'
+import { useCandidate, useOpenJobs, useRemoveResume, useSaveCandidate, useUploadResume } from './useCandidates'
 
 function isoDate(date: Date) {
   return date.toISOString().slice(0, 10)
@@ -38,10 +39,10 @@ const optionalText = (max: number) => z.string().trim().max(max)
 const schema = z
   .object({
     fullName: z.string().trim().min(1, 'Full name is required.').max(200),
+    // Optional; when given, the candidate must be between 16 and 80.
     dateOfBirth: z
       .string()
-      .min(1, 'Date of birth is required.')
-      .refine((value) => value <= yearsAgo(16) && value >= yearsAgo(80), 'Candidate must be between 16 and 80 years old.'),
+      .refine((value) => !value || (value <= yearsAgo(16) && value >= yearsAgo(80)), 'Candidate must be between 16 and 80 years old.'),
     phone: z
       .string()
       .trim()
@@ -101,6 +102,10 @@ export function CandidateFormPage() {
   const candidateQuery = useCandidate(id ?? '', isEdit)
   const jobsQuery = useOpenJobs(!isEdit)
   const save = useSaveCandidate(id)
+  const uploadResume = useUploadResume()
+  const removeResume = useRemoveResume()
+  const [pendingResume, setPendingResume] = useState<File | null>(null)
+  const [resumeRemoved, setResumeRemoved] = useState(false)
   const {
     control,
     register,
@@ -127,7 +132,7 @@ export function CandidateFormPage() {
     if (candidate) {
       reset({
         fullName: candidate.fullName,
-        dateOfBirth: candidate.dateOfBirth,
+        dateOfBirth: candidate.dateOfBirth ?? '',
         phone: candidate.phone,
         personalEmail: candidate.personalEmail,
         linkedInUrl: candidate.linkedInUrl ?? '',
@@ -151,6 +156,7 @@ export function CandidateFormPage() {
     save.mutate(
       {
         ...profile,
+        dateOfBirth: profile.dateOfBirth || null,
         companyEmail: profile.companyEmail || null,
         linkedInUrl: profile.linkedInUrl || null,
         notes: profile.notes || null,
@@ -158,7 +164,22 @@ export function CandidateFormPage() {
         jobId: jobId ? Number(jobId) : null,
       },
       {
-        onSuccess: (candidate) => {
+        onSuccess: async (candidate) => {
+          // The resume goes up after the profile is saved, since a new candidate needs an ID first.
+          // A failure here keeps the saved profile and says what went wrong.
+          try {
+            if (pendingResume) {
+              await uploadResume.mutateAsync({ candidateId: candidate.id, file: pendingResume })
+            } else if (resumeRemoved && candidate.resume) {
+              await removeResume.mutateAsync(candidate.id)
+            }
+          } catch (error) {
+            toast.error(`${candidate.fullName} was saved, but the resume wasn't`, {
+              description: getErrorMessage(error, 'Upload it again from the edit page.'),
+            })
+            navigate(`/candidates/${candidate.id}`)
+            return
+          }
           toast.success(isEdit ? 'Candidate updated' : 'Candidate added', {
             description: !isEdit && jobId ? 'Submitted for screening.' : candidate.fullName,
           })
@@ -202,7 +223,7 @@ export function CandidateFormPage() {
             <Field label="Full name" required error={errors.fullName?.message}>
               <Input autoComplete="off" {...register('fullName')} />
             </Field>
-            <Field label="Date of birth" required error={errors.dateOfBirth?.message}>
+            <Field label="Date of birth" error={errors.dateOfBirth?.message} hint="Optional">
               <Input type="date" max={yearsAgo(16)} min={yearsAgo(80)} {...register('dateOfBirth')} />
             </Field>
             <Field label="Contact number" required error={errors.phone?.message}>
@@ -267,6 +288,17 @@ export function CandidateFormPage() {
             </Field>
           </FormSection>
 
+          <FormSection title="Resume" description="Attach the candidate's CV. It's stored securely and only staff can open it.">
+            <ResumeField
+              current={candidateQuery.data?.resume ?? null}
+              candidateId={candidateQuery.data?.id}
+              pending={pendingResume}
+              onPendingChange={setPendingResume}
+              removed={resumeRemoved}
+              onRemovedChange={setResumeRemoved}
+            />
+          </FormSection>
+
           <FormSection title="Notes" description="Context for the team: strengths, concerns, preferences.">
             <Field label="Candidate notes" error={errors.notes?.message} className="sm:col-span-2">
               <Textarea rows={4} {...register('notes')} />
@@ -296,7 +328,7 @@ export function CandidateFormPage() {
             <Button variant="outline" onClick={() => navigate(backTo)}>
               Cancel
             </Button>
-            <Button type="submit" loading={save.isPending}>
+            <Button type="submit" loading={save.isPending || uploadResume.isPending || removeResume.isPending}>
               {isEdit ? 'Save changes' : 'Add candidate'}
             </Button>
           </CardFooter>

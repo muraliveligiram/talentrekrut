@@ -12,7 +12,9 @@ public sealed class CandidateService(
     ICurrentUserService currentUser,
     TimeProvider timeProvider,
     IValidator<CreateCandidateRequest> createValidator,
-    IValidator<CandidateWriteRequest> updateValidator) : ICandidateService
+    IValidator<CandidateWriteRequest> updateValidator,
+    IResumeStorage resumeStorage,
+    ResumeSettings resumeSettings) : ICandidateService
 {
     public async Task<PagedResult<CandidateSummaryResponse>> GetPageAsync(
         string? search,
@@ -59,6 +61,117 @@ public sealed class CandidateService(
 
         await repository.SaveChangesAsync(cancellationToken);
         return (await GetByIdAsync(candidate.Id, cancellationToken))!;
+    }
+
+    public async Task<CandidateResponse?> UploadResumeAsync(
+        long candidateId,
+        Stream content,
+        string? fileName,
+        CancellationToken cancellationToken = default)
+    {
+        var candidate = await repository.GetByIdAsync(candidateId, currentUser.Scope(), cancellationToken);
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        // Read at most one byte past the limit, so an oversized upload is rejected without buffering all of it.
+        var bytes = await ReadUpToAsync(content, resumeSettings.MaxFileSizeBytes + 1, cancellationToken);
+        var (contentType, cleanName, extension) = ResumeRules.Validate(fileName, bytes, resumeSettings.MaxFileSizeBytes);
+
+        // A new blob name on every upload: replacing never overwrites a file another request may be reading.
+        var blobName = $"candidates/{candidate.Id}/{Guid.NewGuid():N}{extension}";
+        using (var upload = new MemoryStream(bytes, writable: false))
+        {
+            await resumeStorage.UploadAsync(blobName, upload, contentType, cancellationToken);
+        }
+
+        var previousBlob = candidate.ResumeBlobName;
+        candidate.ResumeBlobName = blobName;
+        candidate.ResumeFileName = cleanName;
+        candidate.ResumeContentType = contentType;
+        candidate.ResumeSizeBytes = bytes.Length;
+        candidate.ResumeUploadedAt = timeProvider.GetUtcNow();
+        try
+        {
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await DeleteBlobQuietlyAsync(blobName);
+            throw;
+        }
+
+        if (previousBlob is not null)
+        {
+            await DeleteBlobQuietlyAsync(previousBlob);
+        }
+
+        return ToResponse(candidate);
+    }
+
+    public async Task<ResumeDownload?> GetResumeAsync(long candidateId, CancellationToken cancellationToken = default)
+    {
+        var candidate = await repository.GetByIdAsync(candidateId, currentUser.Scope(), cancellationToken);
+        if (candidate?.ResumeBlobName is null)
+        {
+            return null;
+        }
+
+        var stream = await resumeStorage.OpenReadAsync(candidate.ResumeBlobName, cancellationToken);
+        return stream is null
+            ? null
+            : new ResumeDownload(stream, candidate.ResumeFileName!, candidate.ResumeContentType!);
+    }
+
+    public async Task<CandidateResponse?> RemoveResumeAsync(long candidateId, CancellationToken cancellationToken = default)
+    {
+        var candidate = await repository.GetByIdAsync(candidateId, currentUser.Scope(), cancellationToken);
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        var blobName = candidate.ResumeBlobName;
+        if (blobName is not null)
+        {
+            candidate.ResumeBlobName = null;
+            candidate.ResumeFileName = null;
+            candidate.ResumeContentType = null;
+            candidate.ResumeSizeBytes = null;
+            candidate.ResumeUploadedAt = null;
+            await repository.SaveChangesAsync(cancellationToken);
+            await DeleteBlobQuietlyAsync(blobName);
+        }
+
+        return ToResponse(candidate);
+    }
+
+    private static async Task<byte[]> ReadUpToAsync(Stream content, long limit, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int read;
+        while (buffer.Length < limit
+            && (read = await content.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, limit - buffer.Length)), cancellationToken)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    /// <summary>Best-effort cleanup: a leftover blob is harmless, a failed request after a successful save is not.</summary>
+    private async Task DeleteBlobQuietlyAsync(string blobName)
+    {
+        try
+        {
+            await resumeStorage.DeleteAsync(blobName, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Ignored: the database no longer points at this blob.
+        }
     }
 
     public async Task<CandidateResponse?> UpdateAsync(
@@ -212,7 +325,8 @@ public sealed class CandidateService(
             candidate.NoticePeriodDays,
             candidate.Applications.Count,
             latest?.Stage,
-            candidate.CreatedAt);
+            candidate.CreatedAt,
+            candidate.ResumeBlobName is null ? null : candidate.ResumeFileName);
     }
 
     private static CandidateResponse ToResponse(Candidate candidate) => new(
@@ -239,5 +353,12 @@ public sealed class CandidateService(
             .Where(application => !application.IsDeleted)
             .OrderByDescending(application => application.SubmittedAt)
             .Select(ApplicationMapper.ToResponse)
-            .ToArray());
+            .ToArray(),
+        candidate.ResumeBlobName is null
+            ? null
+            : new ResumeResponse(
+                candidate.ResumeFileName!,
+                candidate.ResumeContentType!,
+                candidate.ResumeSizeBytes ?? 0,
+                candidate.ResumeUploadedAt ?? candidate.CreatedAt));
 }

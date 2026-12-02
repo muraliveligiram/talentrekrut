@@ -18,6 +18,9 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
 
     private readonly Dictionary<string, string?> _previousSettings;
 
+    /// <summary>Stands in for Azure Blob Storage, so tests can inspect what was stored.</summary>
+    public InMemoryResumeStorage Resumes { get; } = new();
+
     public TestApiFactory()
     {
         var settings = new Dictionary<string, string?>
@@ -109,6 +112,8 @@ public sealed class TestApiFactory : WebApplicationFactory<Program>
             var databaseName = Guid.NewGuid().ToString();
             services.AddDbContext<RekrutDbContext>(options =>
                 options.UseInMemoryDatabase(databaseName));
+            services.RemoveAll<IResumeStorage>();
+            services.AddSingleton<IResumeStorage>(Resumes);
         });
     }
 

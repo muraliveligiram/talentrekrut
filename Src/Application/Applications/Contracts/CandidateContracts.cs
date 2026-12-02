@@ -8,7 +8,7 @@ public class CandidateWriteRequest
     public string CurrentRole { get; set; } = string.Empty;
     public string CurrentCompany { get; set; } = string.Empty;
     public CandidateLevel Level { get; set; }
-    public DateOnly DateOfBirth { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string PersonalEmail { get; set; } = string.Empty;
     public string? CompanyEmail { get; set; }
@@ -40,7 +40,9 @@ public sealed record CandidateSummaryResponse(
     int NoticePeriodDays,
     int ApplicationCount,
     ApplicationStage? LatestStage,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // File name of the uploaded resume, or null when there is none.
+    string? ResumeFileName);
 
 public sealed record CandidateResponse(
     long Id,
@@ -48,7 +50,7 @@ public sealed record CandidateResponse(
     string CurrentRole,
     string CurrentCompany,
     CandidateLevel Level,
-    DateOnly DateOfBirth,
+    DateOnly? DateOfBirth,
     string Phone,
     string PersonalEmail,
     string? CompanyEmail,
@@ -62,4 +64,6 @@ public sealed record CandidateResponse(
     long SourcedByUserId,
     string SourcedByName,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<ApplicationResponse> Applications);
+    IReadOnlyList<ApplicationResponse> Applications,
+    // The uploaded resume, or null when there is none.
+    ResumeResponse? Resume);
