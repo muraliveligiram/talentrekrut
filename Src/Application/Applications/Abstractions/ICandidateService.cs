@@ -18,6 +18,15 @@ public interface ICandidateService
     Task<CandidateResponse?> UpdateAsync(long id, CandidateWriteRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default);
     Task<ApplicationResponse?> SubmitToJobAsync(long candidateId, SubmitToJobRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Stores (or replaces) the candidate's resume. Returns null when the candidate isn't visible.</summary>
+    Task<CandidateResponse?> UploadResumeAsync(long candidateId, Stream content, string? fileName, CancellationToken cancellationToken = default);
+
+    /// <summary>Opens the candidate's resume, or null when the candidate isn't visible or has none.</summary>
+    Task<ResumeDownload?> GetResumeAsync(long candidateId, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes the candidate's resume. Returns null when the candidate isn't visible.</summary>
+    Task<CandidateResponse?> RemoveResumeAsync(long candidateId, CancellationToken cancellationToken = default);
 }
 
 public interface IApplicationService

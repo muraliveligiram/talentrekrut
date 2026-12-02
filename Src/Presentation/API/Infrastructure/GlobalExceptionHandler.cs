@@ -44,6 +44,9 @@ public sealed class GlobalExceptionHandler(
             JobAssignmentExistsException or DuplicateJobCodeException => (
                 StatusCodes.Status409Conflict,
                 exception.Message),
+            ResumeStorageNotConfiguredException => (
+                StatusCodes.Status503ServiceUnavailable,
+                exception.Message),
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "An unexpected error occurred.")

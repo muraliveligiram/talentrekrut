@@ -24,6 +24,7 @@ import {
   type ApplicationStage,
   type CandidateFilters,
 } from './candidateTypes'
+import { ResumeDownloadButton } from './ResumeDownloadButton'
 import { StageBadge } from './StageBadge'
 import { useCandidates } from './useCandidates'
 
@@ -132,13 +133,14 @@ export function CandidateListPage() {
                   <TableHead className="hidden lg:table-cell">CTC (current → expected)</TableHead>
                   <TableHead className="hidden sm:table-cell">Notice</TableHead>
                   <TableHead>Latest stage</TableHead>
+                  <TableHead className="w-20 text-center">Resume</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {query.isLoading
                   ? Array.from({ length: 4 }, (_, index) => (
                       <TableRow key={index}>
-                        <TableCell colSpan={5}>
+                        <TableCell colSpan={6}>
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -174,6 +176,20 @@ export function CandidateListPage() {
                             </div>
                           ) : (
                             <span className="text-xs text-muted">Not submitted</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {candidate.resumeFileName ? (
+                            <ResumeDownloadButton
+                              variant="icon"
+                              candidateId={candidate.id}
+                              candidateName={candidate.fullName}
+                              fileName={candidate.resumeFileName}
+                            />
+                          ) : (
+                            <span className="text-xs text-muted" title="No resume uploaded">
+                              —<span className="sr-only">No resume</span>
+                            </span>
                           )}
                         </TableCell>
                       </TableRow>

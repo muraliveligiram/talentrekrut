@@ -142,3 +142,47 @@ To use a different path, change `VITE_BASE_PATH` in `.env.azure` and rebuild.
 - `https://<site>/app/` shows the login page, and the favicon is the indigo **R**.
 - Sign in, then open a deep link such as `https://<site>/app/jobs` and refresh. It should load rather than return a 404.
 - In the browser dev tools Network tab, API calls should go to `https://<site>/api/...`.
+
+## Candidate resumes (Azure Blob Storage)
+
+Resumes uploaded on the candidate form (PDF or Word, up to 1 MB) are stored in a **private** blob container. Only signed-in staff can download them, and only through the API. The settings live in the `ResumeStorage` section of `appsettings.json`:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `ResumeStorage:ConnectionString` | *(empty)* | **Secret.** The storage account's connection string. |
+| `ResumeStorage:ServiceUri` | *(empty)* | Alternative to a connection string: `https://<account>.blob.core.windows.net`, used with managed identity |
+| `ResumeStorage:ContainerName` | `candidate-resumes` | Created automatically, without public access, on the first upload |
+| `ResumeStorage:MaxFileSizeKb` | `1024` (1 MB) | Largest file accepted, up to 10 MB. The web app also checks for 1 MB before uploading (`RESUME_MAX_KB` in `candidateTypes.ts`). If you change one, change the other. |
+
+If neither the connection string nor the service URI is set, the app still runs, but uploads return **503 "Resume storage is not configured"**.
+
+### Option A: connection string (simplest)
+
+1. Create a **Storage account** (Standard, LRS is enough) in the same region as the Web App.
+2. Go to **Storage account → Security + networking → Access keys** and copy a **Connection string**.
+3. Go to **Web App → Settings → Environment variables → App settings** and add `ResumeStorage__ConnectionString` with that value. Better still, store it in Key Vault and use a reference: `@Microsoft.KeyVault(SecretUri=…)`.
+
+### Option B: managed identity (no secret at all)
+
+1. **Web App → Settings → Identity → System assigned → On**.
+2. **Storage account → Access control (IAM) → Add role assignment → Storage Blob Data Contributor**, assigned to the Web App's identity.
+3. Add the app setting `ResumeStorage__ServiceUri` = `https://<account>.blob.core.windows.net`. Leave the connection string empty.
+
+### Database
+
+Deploy the **`AddCandidateResume`** migration before the new API. It adds five nullable columns to `Candidates`. Regenerate the script with:
+
+```bash
+dotnet ef migrations script --idempotent -p Src/Infrastructure/Repository -s Src/Presentation/API -o publish/database-migrations.sql
+```
+
+### Local development
+
+Use **Azurite**, Microsoft's storage emulator:
+
+```bash
+docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
+dotnet user-secrets set "ResumeStorage:ConnectionString" "UseDevelopmentStorage=true" --project Src/Presentation/API
+```
+
+The Playwright suite (`tests/E2E`) uses the same Azurite emulator with its own container, `candidate-resumes-e2e`.

@@ -198,6 +198,8 @@ export interface CandidateSummary {
   applicationCount: number
   latestStage: ApplicationStage | null
   createdAt: string
+  /** File name of the uploaded resume, or null when there is none. */
+  resumeFileName: string | null
 }
 
 export interface Candidate {
@@ -221,6 +223,8 @@ export interface Candidate {
   sourcedByName: string
   createdAt: string
   applications: Application[]
+  /** The uploaded resume, or null when there is none. */
+  resume: Resume | null
 }
 
 export interface CandidateWriteRequest {
@@ -248,3 +252,41 @@ export interface CandidateFilters {
 }
 
 export type CandidatePage = PagedResult<CandidateSummary>
+
+export interface Resume {
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  uploadedAt: string
+}
+
+/** Matches the API's default ResumeStorage:MaxFileSizeKb; the API has the final say. */
+export const RESUME_MAX_KB = 1024
+export const RESUME_EXTENSIONS = ['.pdf', '.doc', '.docx'] as const
+/** For the file picker's accept attribute. */
+export const RESUME_ACCEPT = [
+  ...RESUME_EXTENSIONS,
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+].join(',')
+
+/** Checks a picked file before uploading. Returns an error message, or null when it's acceptable. */
+export function resumeFileError(file: File): string | null {
+  const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+  if (!RESUME_EXTENSIONS.includes(extension as (typeof RESUME_EXTENSIONS)[number])) {
+    return 'Upload the resume as a PDF or Word document (.pdf, .doc or .docx).'
+  }
+  if (file.size === 0) return 'The resume file is empty.'
+  if (file.size > RESUME_MAX_KB * 1024) {
+    return `The resume must be ${formatFileSize(RESUME_MAX_KB * 1024)} or smaller. This file is ${formatFileSize(file.size)}.`
+  }
+  return null
+}
+
+/** "180 KB", "1 MB", "1.2 MB". */
+export function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`
+}

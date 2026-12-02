@@ -38,6 +38,23 @@ export function useSaveCandidate(id?: string) {
   })
 }
 
+export function useUploadResume() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({
+    mutationFn: ({ candidateId, file }: { candidateId: number; file: File }) => api.uploadResume(candidateId, file),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRemoveResume() {
+  const invalidate = useInvalidatePipeline()
+  return useMutation({ mutationFn: api.removeResume, onSuccess: invalidate })
+}
+
+export function useDownloadResume() {
+  return useMutation({ mutationFn: api.downloadResume })
+}
+
 export function useDeleteCandidate() {
   const invalidate = useInvalidatePipeline()
   return useMutation({ mutationFn: api.deleteCandidate, onSuccess: invalidate })

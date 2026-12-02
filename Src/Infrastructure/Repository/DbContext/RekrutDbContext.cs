@@ -168,6 +168,9 @@ public sealed class RekrutDbContext : DbContext
             entity.Property(candidate => candidate.VariablePayLpa).HasPrecision(9, 2);
             entity.Property(candidate => candidate.ExpectedCtcLpa).HasPrecision(9, 2);
             entity.Property(candidate => candidate.LinkedInUrl).HasMaxLength(300);
+            entity.Property(candidate => candidate.ResumeBlobName).HasMaxLength(300);
+            entity.Property(candidate => candidate.ResumeFileName).HasMaxLength(200);
+            entity.Property(candidate => candidate.ResumeContentType).HasMaxLength(150);
             entity.Property(candidate => candidate.Notes).HasMaxLength(4000);
             entity.HasIndex(candidate => candidate.NormalizedPersonalEmail);
             entity.HasIndex(candidate => candidate.NormalizedPhone);

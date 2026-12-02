@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -15,7 +15,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PageLoader } from '@/components/ui/spinner'
 import { getErrorMessage, getStatus } from '@/lib/api-error'
 import { LEVELS, levelLabels, NOTICE_PERIODS, noticeLabel } from './candidateTypes'
-import { useCandidate, useOpenJobs, useSaveCandidate } from './useCandidates'
+import { ResumeField } from './ResumeField'
+import { useCandidate, useOpenJobs, useRemoveResume, useSaveCandidate, useUploadResume } from './useCandidates'
 
 function isoDate(date: Date) {
   return date.toISOString().slice(0, 10)
@@ -101,6 +102,10 @@ export function CandidateFormPage() {
   const candidateQuery = useCandidate(id ?? '', isEdit)
   const jobsQuery = useOpenJobs(!isEdit)
   const save = useSaveCandidate(id)
+  const uploadResume = useUploadResume()
+  const removeResume = useRemoveResume()
+  const [pendingResume, setPendingResume] = useState<File | null>(null)
+  const [resumeRemoved, setResumeRemoved] = useState(false)
   const {
     control,
     register,
@@ -159,7 +164,22 @@ export function CandidateFormPage() {
         jobId: jobId ? Number(jobId) : null,
       },
       {
-        onSuccess: (candidate) => {
+        onSuccess: async (candidate) => {
+          // The resume goes up after the profile is saved, since a new candidate needs an ID first.
+          // A failure here keeps the saved profile and says what went wrong.
+          try {
+            if (pendingResume) {
+              await uploadResume.mutateAsync({ candidateId: candidate.id, file: pendingResume })
+            } else if (resumeRemoved && candidate.resume) {
+              await removeResume.mutateAsync(candidate.id)
+            }
+          } catch (error) {
+            toast.error(`${candidate.fullName} was saved, but the resume wasn't`, {
+              description: getErrorMessage(error, 'Upload it again from the edit page.'),
+            })
+            navigate(`/candidates/${candidate.id}`)
+            return
+          }
           toast.success(isEdit ? 'Candidate updated' : 'Candidate added', {
             description: !isEdit && jobId ? 'Submitted for screening.' : candidate.fullName,
           })
@@ -268,6 +288,17 @@ export function CandidateFormPage() {
             </Field>
           </FormSection>
 
+          <FormSection title="Resume" description="Attach the candidate's CV. It's stored securely and only staff can open it.">
+            <ResumeField
+              current={candidateQuery.data?.resume ?? null}
+              candidateId={candidateQuery.data?.id}
+              pending={pendingResume}
+              onPendingChange={setPendingResume}
+              removed={resumeRemoved}
+              onRemovedChange={setResumeRemoved}
+            />
+          </FormSection>
+
           <FormSection title="Notes" description="Context for the team: strengths, concerns, preferences.">
             <Field label="Candidate notes" error={errors.notes?.message} className="sm:col-span-2">
               <Textarea rows={4} {...register('notes')} />
@@ -297,7 +328,7 @@ export function CandidateFormPage() {
             <Button variant="outline" onClick={() => navigate(backTo)}>
               Cancel
             </Button>
-            <Button type="submit" loading={save.isPending}>
+            <Button type="submit" loading={save.isPending || uploadResume.isPending || removeResume.isPending}>
               {isEdit ? 'Save changes' : 'Add candidate'}
             </Button>
           </CardFooter>

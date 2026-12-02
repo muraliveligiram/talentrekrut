@@ -4,11 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CandidateFormPage } from './CandidateFormPage'
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ mutate: vi.fn(), uploadResume: vi.fn(), removeResume: vi.fn() }))
 
 vi.mock('./useCandidates', () => ({
   useCandidate: () => ({ data: undefined, isLoading: false, isError: false }),
   useSaveCandidate: () => ({ mutate: mocks.mutate, isPending: false, isError: false, error: null }),
+  useUploadResume: () => ({ mutateAsync: mocks.uploadResume, isPending: false }),
+  useRemoveResume: () => ({ mutateAsync: mocks.removeResume, isPending: false }),
+  useDownloadResume: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useOpenJobs: () => ({
     isLoading: false,
     data: [{ id: 5, jobCode: 'JOB-2026-0005', title: 'Backend Engineer', companyName: 'Acme' }],
@@ -38,6 +41,8 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
 describe('CandidateFormPage', () => {
   beforeEach(() => {
     mocks.mutate.mockReset()
+    mocks.uploadResume.mockReset()
+    mocks.removeResume.mockReset()
   })
 
   it('validates required fields and the LinkedIn URL', async () => {
@@ -92,5 +97,37 @@ describe('CandidateFormPage', () => {
 
     await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(1))
     expect(mocks.mutate.mock.calls[0][0]).toMatchObject({ fullName: 'Priya Sharma', dateOfBirth: null })
+  })
+
+  it('rejects resumes that are too large or not PDF/Word, before uploading', async () => {
+    const user = userEvent.setup({ applyAccept: false })
+    renderForm()
+    const input = screen.getByLabelText('Resume')
+
+    await user.upload(input, new File([new Uint8Array(1024 * 1024 + 1)], 'big.pdf', { type: 'application/pdf' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The resume must be 1 MB or smaller.')
+
+    await user.upload(input, new File(['x'], 'photo.png', { type: 'image/png' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('PDF or Word')
+    expect(screen.queryByText('photo.png')).not.toBeInTheDocument()
+  })
+
+  it('uploads the picked resume after the candidate is saved', async () => {
+    const user = userEvent.setup()
+    const resume = new File([new Uint8Array(150 * 1024)], 'Priya CV.pdf', { type: 'application/pdf' })
+    mocks.mutate.mockImplementation((_request, options) =>
+      options.onSuccess({ id: 42, fullName: 'Priya Sharma', resume: null }),
+    )
+    mocks.uploadResume.mockResolvedValue({})
+    renderForm()
+
+    await fillRequired(user)
+    await user.upload(screen.getByLabelText('Resume'), resume)
+    expect(screen.getByText('Priya CV.pdf')).toBeInTheDocument()
+    expect(screen.getByText(/150 KB · uploads when you save/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add candidate' }))
+
+    await waitFor(() => expect(mocks.uploadResume).toHaveBeenCalledWith({ candidateId: 42, file: resume }))
+    expect(mocks.removeResume).not.toHaveBeenCalled()
   })
 })

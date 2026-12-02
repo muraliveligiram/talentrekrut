@@ -40,7 +40,9 @@ public sealed record CandidateSummaryResponse(
     int NoticePeriodDays,
     int ApplicationCount,
     ApplicationStage? LatestStage,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // File name of the uploaded resume, or null when there is none.
+    string? ResumeFileName);
 
 public sealed record CandidateResponse(
     long Id,
@@ -62,4 +64,6 @@ public sealed record CandidateResponse(
     long SourcedByUserId,
     string SourcedByName,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<ApplicationResponse> Applications);
+    IReadOnlyList<ApplicationResponse> Applications,
+    // The uploaded resume, or null when there is none.
+    ResumeResponse? Resume);

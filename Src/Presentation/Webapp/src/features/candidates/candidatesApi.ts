@@ -36,6 +36,26 @@ export async function updateCandidate(id: string, request: CandidateWriteRequest
   return (await http.put<Candidate>(`/candidates/${id}`, request)).data
 }
 
+export async function uploadResume(candidateId: number, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  // The client defaults to JSON, which would make axios serialise the FormData as JSON. Marking it
+  // multipart keeps it as a file upload; the browser adds the boundary to the header itself.
+  const response = await http.put<Candidate>(`/candidates/${candidateId}/resume`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return response.data
+}
+
+export async function removeResume(candidateId: number) {
+  return (await http.delete<Candidate>(`/candidates/${candidateId}/resume`)).data
+}
+
+/** Downloads the resume through the API (it needs the sign-in token, so a plain link won't do). */
+export async function downloadResume(candidateId: number) {
+  return (await http.get<Blob>(`/candidates/${candidateId}/resume`, { responseType: 'blob' })).data
+}
+
 export async function deleteCandidate(id: number) {
   await http.delete(`/candidates/${id}`)
 }

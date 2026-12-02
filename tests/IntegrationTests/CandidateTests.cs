@@ -13,7 +13,7 @@ using Xunit;
 namespace IntegrationTests;
 
 [Collection(ApiIntegrationTestCollection.Name)]
-public sealed class CandidateTests
+public sealed partial class CandidateTests
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -619,6 +619,10 @@ public sealed class CandidateTests
 
         public HttpClient Admin { get; }
         public HttpClient Recruiter { get; }
+        public InMemoryResumeStorage Resumes => _factory.Resumes;
+
+        /// <summary>A client that isn't signed in.</summary>
+        public HttpClient Anonymous() => _factory.CreateClient();
 
         public static async Task<Env> CreateAsync()
         {
